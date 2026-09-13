@@ -94,7 +94,7 @@ impl Parser {
             "Expected ';' after variable declaration",
         );
 
-        Ok(Statement::Variable(name, expr))
+        Ok(Statement::VarDecl(name, expr))
     }
 
     fn statement(&mut self) -> Result<Statement, ParseError> {

@@ -41,7 +41,7 @@ impl Interpreter {
                 let value = self.evaluate(expr)?;
                 println!("{}", stringify(value)?);
             }
-            Statement::Variable(token, initializer) => {
+            Statement::VarDecl(token, initializer) => {
                 let mut value: Option<Value> = None;
                 if initializer.is_some() {
                     value = Some(self.evaluate(initializer.as_ref().unwrap())?);
