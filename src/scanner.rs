@@ -26,7 +26,7 @@ impl Scanner {
             ("nil".to_string(), TokenType::Nil),
             ("or".to_string(), TokenType::Or),
             ("print".to_string(), TokenType::Print),
-            ("return".to_string(), TokenType::Print),
+            ("return".to_string(), TokenType::Return),
             ("super".to_string(), TokenType::Super),
             ("this".to_string(), TokenType::This),
             ("true".to_string(), TokenType::True),
@@ -279,6 +279,7 @@ impl Scanner {
         Some(self.source[self.current + 1])
     }
 
+    #[cfg(debug_assertions)]
     pub fn log(&self) {
         self.tokens.iter().for_each(|t| {
             let token_type = t.typ.clone();

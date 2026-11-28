@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::value::Value;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Environment {
     globals: RefCell<HashMap<String, Option<Value>>>,
     enclosing: Option<Rc<Environment>>,

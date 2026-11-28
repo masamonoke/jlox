@@ -18,12 +18,18 @@ pub struct ParseError;
 //
 // program        → declaration* EOF ;
 // declaration    → varDecl
-//                | statement ;
+//                | statement
+//                | funDecl;
 // varDecl        → "var" IDENTIFIER ( "=" expression )? ";" ;
 // statement      → exprStmt
 //                | printStmt
+//                | returnStm
 //                | block
 //                | if_statement ;
+// returnStmt     → "return" expression? ";" ;
+// funDecl        → "fun" function ;
+// function       → IDENTIFIER "(" parameters? ")" block ;
+// parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 // forStmt        → "for" "(" ( varDecl | exprStmt | ";" )
 //                  expression? ";"
 //                  expression? ")" statement ;
@@ -41,8 +47,9 @@ pub struct ParseError;
 // comparison     → term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 // term           → factor ( ( "-" | "+" ) factor )* ;
 // factor         → unary ( ( "/" | "*" ) unary )* ;
-// unary          → ( "!" | "-" ) unary
-//                | primary ;
+// unary          → ( "!" | "-" ) unary | call;
+// call           → primary ( "(" arguments? ")" )*;
+// arguments      → expression ( "," expression )*
 // primary        → NUMBER | STRING | "true" | "false" | "nil"
 //                | "(" expression ")" | IDENTIFIER;
 
@@ -80,6 +87,10 @@ impl Parser {
             return self.var_decl();
         }
 
+        if self.match_token(&[TokenType::Fun]) {
+            return self.function("function");
+        }
+
         self.statement()
     }
 
@@ -102,6 +113,10 @@ impl Parser {
             return self.print_statement();
         }
 
+        if self.match_token(&[TokenType::Return]) {
+            return self.return_statement();
+        }
+
         if self.match_token(&[TokenType::LeftBrace]) {
             return self.block();
         }
@@ -121,6 +136,28 @@ impl Parser {
         self.expression_statement()
     }
 
+    fn function(&mut self, kind: &str) -> Result<Statement, ParseError> {
+        let name = self.consume(TokenType::Identifier, &format!("Expected {} name", kind))?;
+        self.consume(TokenType::LeftParenthesis, &format!("Expected '(' after {} name", kind))?;
+        let mut parameters = vec![];
+        if !self.check_token(&TokenType::RightParenthesis) {
+            loop {
+                if parameters.len() >= 255 {
+                    return Err(self.report_error(self.peek().clone(), "Can't have more than 255 parameters"));
+                }
+                parameters.push(self.consume(TokenType::Identifier, "Expected parameter name")?);
+
+                if !self.match_token(&[TokenType::Comma]) {
+                    break;
+                }
+            }
+        }
+        self.consume(TokenType::RightParenthesis, "Expected ')' after parameters")?;
+        self.consume(TokenType::LeftBrace, &format!("Expected '{{' before {} body", kind))?;
+        let body = self.block()?;
+        Ok(Statement::Function(name, parameters, Box::new(body)))
+    }
+
     fn print_statement(&mut self) -> Result<Statement, ParseError> {
         let expr = self.expression()?;
         self.consume(TokenType::Semicolon, "Expected ';' after value")?;
@@ -130,18 +167,17 @@ impl Parser {
     fn block(&mut self) -> Result<Statement, ParseError> {
         let mut stmts = vec![];
         while !self.check_token(&TokenType::RightBrace) {
-            // TODO: what if declaration is erroneous?
-            stmts.push(self.declaration().unwrap());
+            stmts.push(self.declaration()?);
         }
 
-        let _ = self.consume(TokenType::RightBrace, "Expected '}' after block");
+        self.consume(TokenType::RightBrace, "Expected '}' after block")?;
         Ok(Statement::Block(stmts))
     }
 
     fn if_statement(&mut self) -> Result<Statement, ParseError> {
-        let _ = self.consume(TokenType::LeftParenthesis, "Expected '(' after 'if'");
+        self.consume(TokenType::LeftParenthesis, "Expected '(' after 'if'")?;
         let cond = self.expression()?;
-        let _ = self.consume(TokenType::RightParenthesis, "Expected ')' after 'if'");
+        self.consume(TokenType::RightParenthesis, "Expected ')' after 'if'")?;
 
         let then_branch = Box::new(self.statement()?);
         let mut else_branch = None;
@@ -207,6 +243,16 @@ impl Parser {
         let expr = self.expression()?;
         self.consume(TokenType::Semicolon, "Expected ';' after value")?;
         Ok(Statement::Expression(expr))
+    }
+
+    fn return_statement(&mut self) -> Result<Statement, ParseError> {
+        let keyword = self.previous();
+        let mut value = None;
+        if !self.check_token(&TokenType::Semicolon) {
+            value = Some(self.expression()?);
+        }
+        self.consume(TokenType::Semicolon, "Expected ';' after return value")?;
+        return Ok(Statement::Return(keyword, value));
     }
 
     fn expression(&mut self) -> Result<Expression, ParseError> {
@@ -339,7 +385,33 @@ impl Parser {
             return Ok(Expression::Unary(op, Box::new(right.unwrap())));
         }
 
-        self.primary()
+        return self.call();
+    }
+
+    fn call(&mut self) -> Result<Expression, ParseError> {
+        let mut expr = self.primary()?;
+        loop {
+            if self.match_token(&[TokenType::LeftParenthesis]) {
+                expr = self.finish_call(expr)?;
+            } else {
+                break;
+            }
+        }
+        return Ok(expr);
+    }
+
+    fn finish_call(&mut self, callee: Expression) -> Result<Expression, ParseError> {
+        let mut args = vec![];
+        if !self.check_token(&TokenType::RightParenthesis) {
+            loop {
+                args.push(self.expression()?);
+                if !self.match_token(&[TokenType::Comma]) {
+                    break;
+                }
+            }
+        }
+        let closing_par = self.consume(TokenType::RightParenthesis, "Expected ')' after arguments")?;
+        return Ok(Expression::Call(Box::new(callee), closing_par, args));
     }
 
     fn primary(&mut self) -> Result<Expression, ParseError> {

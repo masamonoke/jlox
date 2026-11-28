@@ -1,35 +1,55 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::{SystemTime, UNIX_EPOCH}};
 
 use crate::{
-    environment::{self, Environment},
-    expression::Expression,
-    statement::Statement,
-    token::{Literal, Token, TokenType},
-    value::{Number, Value},
+    environment::{self, Environment}, expression::Expression, function::{CallableFn, LoxFunction}, statement::Statement, token::{Literal, Token, TokenType}, value::{Number, Value}
 };
 use anyhow::{anyhow, Result};
 
 pub struct Interpreter {
-    env: Rc<environment::Environment>,
+    pub env: Rc<environment::Environment>,
+    pub is_return: bool,
+    pub ret_value: Value,
 }
 
 // TODO: add more info to errors like line where it happend and so on
 impl Interpreter {
     pub fn new() -> Interpreter {
-        Interpreter {
+        let interp = Interpreter {
             env: Rc::new(Environment::new()),
-        }
+            is_return: false,
+            ret_value: Value::Nil
+        };
+        let clock_builtin = Value::Callable(Rc::new(CallableFn {
+            arity: 0,
+            function: |_, __| {
+                let seconds = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .expect("system time is before unix epoch")
+                    .as_secs_f32();
+                Ok(Value::Number(seconds))
+            }
+        }));
+        interp.env.define("clock".to_string(), Some(clock_builtin));
+
+        interp
+    }
+
+    pub fn new_with_env(env: Rc<environment::Environment>) -> Interpreter {
+        Interpreter { env, is_return: false, ret_value: Value::Nil }
     }
 
     pub fn interpret_statements(
         &mut self,
-        statements: Vec<Statement>,
-    ) -> Result<(), anyhow::Error> {
+        statements: &Vec<Statement>,
+    ) -> Result<Value, anyhow::Error> {
         for stmt in statements {
             self.execute(&stmt)?;
+            if self.is_return {
+                break;
+            }
         }
 
-        Ok(())
+        Ok(self.ret_value.clone())
     }
 
     fn execute(&mut self, statement: &Statement) -> Result<(), anyhow::Error> {
@@ -65,6 +85,18 @@ impl Interpreter {
                 while is_truthy(&self.evaluate(cond)?) {
                     self.execute(body)?;
                 }
+            },
+            Statement::Function(name, args, body) => {
+                if let Statement::Block(stmts) = body.as_ref() {
+                    let func = LoxFunction::new(args.clone(), stmts.to_vec());
+                    self.env.define(name.lexeme.clone(), Some(Value::Callable(Rc::new(func))));
+                }
+            },
+            Statement::Return(_, ret_expr) => {
+                self.is_return = true;
+                if let Some(ret_expr) = ret_expr {
+                    self.ret_value = self.evaluate(ret_expr)?;
+                }
             }
         }
 
@@ -79,7 +111,10 @@ impl Interpreter {
         let prev_env = self.env.clone();
         self.env = Rc::new(env);
         for stmt in stmts {
-            self.execute(stmt)?
+            self.execute(stmt)?;
+            if self.is_return {
+                break;
+            }
         }
         self.env = prev_env;
         Ok(())
@@ -93,7 +128,7 @@ impl Interpreter {
             Expression::Literal(lit) => literal(lit),
             Expression::Variable(token) => {
                 if !self.env.contains(&token.lexeme) {
-                    return Err(anyhow!("Undefined variable '{}", &token.lexeme));
+                    return Err(anyhow!("Undefined symbol '{}", &token.lexeme));
                 }
 
                 let value = self.env.get(&token.lexeme);
@@ -126,6 +161,20 @@ impl Interpreter {
                     TokenType::Or if is_left => Ok(lhs),
                     TokenType::And if !is_left => Ok(lhs),
                     _ => self.evaluate(rhs_ptr),
+                }
+            }
+            Expression::Call(callee_expr, _, args_exprs) => {
+                let callee = self.evaluate(callee_expr)?;
+                let mut args = vec![];
+                for arg in args_exprs {
+                    args.push(self.evaluate(arg)?);
+                }
+
+                if let Value::Callable(callable) = callee {
+                    assert!(callable.arity() == args.len());
+                    Ok(callable.call(self, &args)?)
+                } else {
+                    Err(anyhow!("failed to get callable"))
                 }
             }
         }
@@ -242,6 +291,8 @@ fn stringify(obj: Value) -> Result<String> {
         Value::Bool(b) => Ok(b.to_string()),
         Value::Nil => Ok("nil".to_string()),
         Value::Number(n) => Ok(n.to_string()),
+        // TODO: add name to trait
+        Value::Callable(_) => Ok("func".to_string())
     }
 }
 
@@ -261,5 +312,7 @@ fn is_truthy(val: &Value) -> bool {
         Value::Number(n) => *n != 0.0,
         Value::String(s) => !s.is_empty(),
         Value::Nil => false,
+        // TODO: when this can happen?
+        Value::Callable(_) => true
     }
 }

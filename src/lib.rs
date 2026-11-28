@@ -7,3 +7,4 @@ pub mod scanner;
 pub mod statement;
 pub mod token;
 pub mod value;
+pub mod function;

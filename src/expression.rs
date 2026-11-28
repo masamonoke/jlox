@@ -1,6 +1,6 @@
 use crate::token::{Literal, Token};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Expression {
     Binary(Box<Expression>, Token, Box<Expression>),
     Unary(Token, Box<Expression>),
@@ -9,4 +9,5 @@ pub enum Expression {
     Variable(Token),
     Assign(Token, Box<Expression>),
     Logical(Box<Expression>, Token, Box<Expression>),
+    Call(Box<Expression>, Token, Vec<Expression>)
 }
