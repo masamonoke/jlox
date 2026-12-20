@@ -106,7 +106,8 @@ impl Interpreter {
             }
             Statement::Function(name, args, body) => {
                 if let Statement::Block(stmts) = body.as_ref() {
-                    let func = LoxFunction::new(args.clone(), stmts.to_vec());
+                    let closure = Rc::new(Environment::from(self.env.clone()));
+                    let func = LoxFunction::new(args.clone(), stmts.to_vec(), closure);
                     self.env
                         .define(name.lexeme.clone(), Some(Value::Callable(Rc::new(func))));
                 }

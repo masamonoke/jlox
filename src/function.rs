@@ -1,3 +1,4 @@
+use crate::environment::Environment;
 use crate::{interpreter::Interpreter, statement::Statement, token::Token, value::Value};
 use std::fmt;
 use std::rc::Rc;
@@ -29,6 +30,7 @@ impl LoxCallable for CallableFn {
 pub struct LoxFunction {
     params: Vec<Token>,
     body: Vec<Statement>,
+    closure: Rc<Environment>,
 }
 
 impl LoxCallable for LoxFunction {
@@ -37,17 +39,21 @@ impl LoxCallable for LoxFunction {
     }
 
     fn call(&self, interpreter: &mut Interpreter, args: &[Value]) -> Result<Value, anyhow::Error> {
-        let env = Rc::new((*interpreter.env).clone());
+        let env = Environment::from(self.closure.clone());
         for (tok, arg) in self.params.iter().zip(args.iter()) {
             env.define(tok.lexeme.clone(), Some(arg.clone()));
         }
-        let mut local_interp = interpreter.copy_with_new_env(env);
+        let mut local_interp = interpreter.copy_with_new_env(Rc::new(env));
         local_interp.interpret_statements(&self.body)
     }
 }
 
 impl LoxFunction {
-    pub fn new(params: Vec<Token>, body: Vec<Statement>) -> LoxFunction {
-        LoxFunction { params, body }
+    pub fn new(params: Vec<Token>, body: Vec<Statement>, closure: Rc<Environment>) -> LoxFunction {
+        LoxFunction {
+            params,
+            body,
+            closure,
+        }
     }
 }
