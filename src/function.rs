@@ -38,11 +38,11 @@ impl LoxCallable for LoxFunction {
 
     fn call(&self, interpreter: &mut Interpreter, args: &[Value]) -> Result<Value, anyhow::Error> {
         let env = Rc::new((*interpreter.env).clone());
-        for i in 0..self.params.len() {
-            env.define(self.params[i].lexeme.clone(), Some(args[i].clone()));
+        for (tok, arg) in self.params.iter().zip(args.iter()) {
+            env.define(tok.lexeme.clone(), Some(arg.clone()));
         }
         let mut local_interp = interpreter.copy_with_new_env(env);
-        return local_interp.interpret_statements(&self.body);
+        local_interp.interpret_statements(&self.body)
     }
 }
 

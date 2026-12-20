@@ -259,7 +259,7 @@ impl Parser {
             value = Some(self.expression()?);
         }
         self.consume(TokenType::Semicolon, "Expected ';' after return value")?;
-        return Ok(Statement::Return(keyword, value));
+        Ok(Statement::Return(keyword, value))
     }
 
     fn expression(&mut self) -> Result<Expression, ParseError> {
@@ -392,7 +392,7 @@ impl Parser {
             return Ok(Expression::Unary(op, Box::new(right.unwrap())));
         }
 
-        return self.call();
+        self.call()
     }
 
     fn call(&mut self) -> Result<Expression, ParseError> {
@@ -404,7 +404,7 @@ impl Parser {
                 break;
             }
         }
-        return Ok(expr);
+        Ok(expr)
     }
 
     fn finish_call(&mut self, callee: Expression) -> Result<Expression, ParseError> {
@@ -419,7 +419,7 @@ impl Parser {
         }
         let closing_par =
             self.consume(TokenType::RightParenthesis, "Expected ')' after arguments")?;
-        return Ok(Expression::Call(Box::new(callee), closing_par, args));
+        Ok(Expression::Call(Box::new(callee), closing_par, args))
     }
 
     fn primary(&mut self) -> Result<Expression, ParseError> {

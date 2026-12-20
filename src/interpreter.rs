@@ -59,7 +59,7 @@ impl Interpreter {
         statements: &Vec<Statement>,
     ) -> Result<Value, anyhow::Error> {
         for stmt in statements {
-            self.execute(&stmt)?;
+            self.execute(stmt)?;
             if self.is_return {
                 break;
             }

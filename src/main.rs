@@ -41,7 +41,7 @@ fn main() -> ExitCode {
             let filename = args[1].as_str();
             let source = read_file(filename);
             match source {
-                Ok(source) => return run(source.chars().collect()),
+                Ok(source) => run(source.chars().collect()),
                 Err(e) => panic!("Failed to open file {}: {}", filename, e),
             }
         }
