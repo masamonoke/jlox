@@ -138,12 +138,16 @@ impl Parser {
 
     fn function(&mut self, kind: &str) -> Result<Statement, ParseError> {
         let name = self.consume(TokenType::Identifier, &format!("Expected {} name", kind))?;
-        self.consume(TokenType::LeftParenthesis, &format!("Expected '(' after {} name", kind))?;
+        self.consume(
+            TokenType::LeftParenthesis,
+            &format!("Expected '(' after {} name", kind),
+        )?;
         let mut parameters = vec![];
         if !self.check_token(&TokenType::RightParenthesis) {
             loop {
                 if parameters.len() >= 255 {
-                    return Err(self.report_error(self.peek().clone(), "Can't have more than 255 parameters"));
+                    return Err(self
+                        .report_error(self.peek().clone(), "Can't have more than 255 parameters"));
                 }
                 parameters.push(self.consume(TokenType::Identifier, "Expected parameter name")?);
 
@@ -153,7 +157,10 @@ impl Parser {
             }
         }
         self.consume(TokenType::RightParenthesis, "Expected ')' after parameters")?;
-        self.consume(TokenType::LeftBrace, &format!("Expected '{{' before {} body", kind))?;
+        self.consume(
+            TokenType::LeftBrace,
+            &format!("Expected '{{' before {} body", kind),
+        )?;
         let body = self.block()?;
         Ok(Statement::Function(name, parameters, Box::new(body)))
     }
@@ -410,7 +417,8 @@ impl Parser {
                 }
             }
         }
-        let closing_par = self.consume(TokenType::RightParenthesis, "Expected ')' after arguments")?;
+        let closing_par =
+            self.consume(TokenType::RightParenthesis, "Expected ')' after arguments")?;
         return Ok(Expression::Call(Box::new(callee), closing_par, args));
     }
 

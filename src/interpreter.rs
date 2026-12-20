@@ -1,7 +1,16 @@
-use std::{rc::Rc, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use crate::{
-    environment::{self, Environment}, expression::Expression, function::{CallableFn, LoxFunction}, statement::Statement, token::{Literal, Token, TokenType}, value::{Number, Value}
+    environment::{self, Environment},
+    expression::Expression,
+    function::{CallableFn, LoxFunction},
+    statement::Statement,
+    token::{Literal, Token, TokenType},
+    value::{Number, Value},
 };
 use anyhow::{anyhow, Result};
 
@@ -9,6 +18,7 @@ pub struct Interpreter {
     pub env: Rc<environment::Environment>,
     pub is_return: bool,
     pub ret_value: Value,
+    out: Rc<RefCell<Vec<String>>>,
 }
 
 // TODO: add more info to errors like line where it happend and so on
@@ -17,7 +27,8 @@ impl Interpreter {
         let interp = Interpreter {
             env: Rc::new(Environment::new()),
             is_return: false,
-            ret_value: Value::Nil
+            ret_value: Value::Nil,
+            out: Rc::new(RefCell::new(vec![])),
         };
         let clock_builtin = Value::Callable(Rc::new(CallableFn {
             arity: 0,
@@ -27,15 +38,20 @@ impl Interpreter {
                     .expect("system time is before unix epoch")
                     .as_secs_f32();
                 Ok(Value::Number(seconds))
-            }
+            },
         }));
         interp.env.define("clock".to_string(), Some(clock_builtin));
 
         interp
     }
 
-    pub fn new_with_env(env: Rc<environment::Environment>) -> Interpreter {
-        Interpreter { env, is_return: false, ret_value: Value::Nil }
+    pub fn copy_with_new_env(&mut self, env: Rc<environment::Environment>) -> Interpreter {
+        Interpreter {
+            env,
+            is_return: false,
+            ret_value: Value::Nil,
+            out: self.out.clone(),
+        }
     }
 
     pub fn interpret_statements(
@@ -59,7 +75,9 @@ impl Interpreter {
             }
             Statement::Print(expr) => {
                 let value = self.evaluate(expr)?;
-                println!("{}", stringify(value)?);
+                let str = stringify(value)?;
+                println!("{}", str);
+                self.out.borrow_mut().push(str);
             }
             Statement::VarDecl(token, initializer) => {
                 let mut value: Option<Value> = None;
@@ -85,13 +103,14 @@ impl Interpreter {
                 while is_truthy(&self.evaluate(cond)?) {
                     self.execute(body)?;
                 }
-            },
+            }
             Statement::Function(name, args, body) => {
                 if let Statement::Block(stmts) = body.as_ref() {
                     let func = LoxFunction::new(args.clone(), stmts.to_vec());
-                    self.env.define(name.lexeme.clone(), Some(Value::Callable(Rc::new(func))));
+                    self.env
+                        .define(name.lexeme.clone(), Some(Value::Callable(Rc::new(func))));
                 }
-            },
+            }
             Statement::Return(_, ret_expr) => {
                 self.is_return = true;
                 if let Some(ret_expr) = ret_expr {
@@ -120,7 +139,7 @@ impl Interpreter {
         Ok(())
     }
 
-    fn evaluate(&self, expr: &Expression) -> Result<Value> {
+    fn evaluate(&mut self, expr: &Expression) -> Result<Value> {
         match expr {
             Expression::Binary(lhs, op, rhs) => self.binary(lhs, rhs, &op.typ),
             Expression::Unary(lexeme, rhs) => self.unary(lexeme, rhs),
@@ -180,7 +199,7 @@ impl Interpreter {
         }
     }
 
-    fn binary(&self, lhs: &Expression, rhs: &Expression, typ: &TokenType) -> Result<Value> {
+    fn binary(&mut self, lhs: &Expression, rhs: &Expression, typ: &TokenType) -> Result<Value> {
         let left = self.evaluate(lhs);
         let right = self.evaluate(rhs);
 
@@ -250,7 +269,7 @@ impl Interpreter {
         }
     }
 
-    fn unary(&self, lexeme: &Token, rhs: &Expression) -> Result<Value> {
+    fn unary(&mut self, lexeme: &Token, rhs: &Expression) -> Result<Value> {
         let right = self.evaluate(rhs);
 
         if right.is_err() {
@@ -277,6 +296,10 @@ impl Interpreter {
             _ => todo!(),
         }
     }
+
+    pub fn output(&self) -> String {
+        return self.out.borrow().join("\n");
+    }
 }
 
 impl Default for Interpreter {
@@ -292,7 +315,7 @@ fn stringify(obj: Value) -> Result<String> {
         Value::Nil => Ok("nil".to_string()),
         Value::Number(n) => Ok(n.to_string()),
         // TODO: add name to trait
-        Value::Callable(_) => Ok("func".to_string())
+        Value::Callable(_) => Ok("func".to_string()),
     }
 }
 
@@ -313,6 +336,6 @@ fn is_truthy(val: &Value) -> bool {
         Value::String(s) => !s.is_empty(),
         Value::Nil => false,
         // TODO: when this can happen?
-        Value::Callable(_) => true
+        Value::Callable(_) => true,
     }
 }

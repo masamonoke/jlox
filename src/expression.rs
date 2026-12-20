@@ -9,5 +9,5 @@ pub enum Expression {
     Variable(Token),
     Assign(Token, Box<Expression>),
     Logical(Box<Expression>, Token, Box<Expression>),
-    Call(Box<Expression>, Token, Vec<Expression>)
+    Call(Box<Expression>, Token, Vec<Expression>),
 }

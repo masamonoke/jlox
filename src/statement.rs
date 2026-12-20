@@ -9,5 +9,5 @@ pub enum Statement {
     If(Expression, Box<Statement>, Option<Box<Statement>>),
     While(Expression, Box<Statement>),
     Function(Token, Vec<Token>, Box<Statement>),
-    Return(Token, Option<Expression>)
+    Return(Token, Option<Expression>),
 }
